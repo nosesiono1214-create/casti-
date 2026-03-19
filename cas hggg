@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Control de Castigos</title>
+<style>
+body { font-family: Arial, sans-serif; background:#111; color:#eee; margin:0; padding:20px; text-align:center; }
+h1 { font-size:2.8rem; margin:0.5em 0; }
+.container { display:flex; gap:30px; justify-content:center; flex-wrap:wrap; max-width:1400px; margin:0 auto; }
+.persona { background:#222; padding:25px; border-radius:12px; width:380px; box-shadow:0 4px 15px rgba(0,0,0,0.5); }
+.name { font-size:2rem; color:#63c7ff; margin-bottom:8px; }
+.time { font-size:4.5rem; font-weight:bold; color:#ff4444; margin:0.3em 0; letter-spacing: -2px; }
+.stats { font-size:1.4rem; margin:1em 0; }
+button { font-size:1.5rem; padding:14px 28px; margin:10px 6px; border:none; border-radius:8px; cursor:pointer; min-width:140px; }
+.btn-menor { background:#f39c12; color:white; }
+.btn-reset { background:#7f8c8d; color:white; }
+.btn-final { background:#2ecc40; color:white; }
+.historial { margin-top:25px; font-size:1rem; opacity:0.85; text-align:left; }
+.historial h3 { margin:0.8em 0 0.4em; }
+.historial ul { padding-left:20px; margin:0; }
+#resultado-dia { font-size:2.1rem; color:#2ecc40; margin-top:30px; }
+</style>
+</head>
+<body>
+
+<h1>Control de Castigos</h1>
+<div class="container">
+<div class="persona" id="p1">
+<div class="name">Fadiel</div>
+<div class="time" id="time1">--:--</div>
+<div class="stats">Faltas: <span id="faltas1">0</span></div>
+<button class="btn-menor" onclick="addInfraction(1)">+ 1</button>
+<button class="btn-reset" onclick="resetPerson(1)">Reiniciar</button>
+<div class="historial" id="history1"><h3>Historial</h3><ul id="list1"></ul></div>
+</div>
+
+<div class="persona" id="p2">
+<div class="name">Camila</div>
+<div class="time" id="time2">--:--</div>
+<div class="stats">Faltas: <span id="faltas2">0</span></div>
+<button class="btn-menor" onclick="addInfraction(2)">+ 1</button>
+<button class="btn-reset" onclick="resetPerson(2)">Reiniciar</button>
+<div class="historial" id="history2"><h3>Historial</h3><ul id="list2"></ul></div>
+</div>
+</div>
+
+<button class="btn-final" onclick="finalizarDia()">Finalizar Día</button>
+<div id="resultado-dia"></div>
+
+<script>
+const storageKey = 'castigos_fadiel_camila';
+let data = JSON.parse(localStorage.getItem(storageKey)) || {
+  person1: { name: "Fadiel", faltas: 0, tiempoRestante: 0, intervalId: null, history: [], faltasDia: 0 },
+  person2: { name: "Camila", faltas: 0, tiempoRestante: 0, intervalId: null, history: [], faltasDia: 0 }
+};
+
+const CASTIGOS = ["Fregar", "Barrer", "Trapear"];
+
+function saveData() {
+  localStorage.setItem(storageKey, JSON.stringify(data));
+}
+
+function formatTime(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+}
+
+function addInfraction(num) {
+  const key = num === 1 ? 'person1' : 'person2';
+  data[key].faltas += 1;
+  data[key].faltasDia += 1;
+  if (data[key].tiempoRestante <= 0) {
+    data[key].tiempoRestante = 30 * 60; // 30 minutos
+    startTimer(num);
+  }
+  saveData();
+  updateDisplay(num);
+}
+
+function resetPerson(num) {
+  const key = num === 1 ? 'person1' : 'person2';
+  data[key].faltas = 0;
+  data[key].tiempoRestante = 0;
+  if(data[key].intervalId){
+    clearInterval(data[key].intervalId);
+    data[key].intervalId = null;
+  }
+  saveData();
+  updateDisplay(num);
+}
+
+function startTimer(num) {
+  const key = num === 1 ? 'person1' : 'person2';
+  if (data[key].intervalId) return;
+  data[key].intervalId = setInterval(function(){
+    data[key].tiempoRestante -= 1;
+    if(data[key].tiempoRestante <= 0){
+      clearInterval(data[key].intervalId);
+      data[key].intervalId = null;
+      if(data[key].faltas > 0){
+        data[key].history.push({ time: new Date().toLocaleString(), faltas: data[key].faltas });
+        data[key].faltas = 0;
+        saveData();
+        updateDisplay(num);
+      }
+    }
+    updateDisplay(num);
+    saveData();
+  },1000);
+}
+
+function updateDisplay(num) {
+  const key = num === 1 ? 'person1' : 'person2';
+  document.getElementById('faltas'+num).textContent = data[key].faltas;
+  let t = data[key].tiempoRestante;
+  document.getElementById('time'+num).textContent = t > 0 ? formatTime(t) : "--:--";
+  const ul = document.getElementById('list'+num);
+  ul.innerHTML = '';
+  data[key].history.slice(-10).reverse().forEach(ev=>{
+    const li = document.createElement('li');
+    li.textContent = `Faltas ${ev.faltas} terminó el ${ev.time}`;
+    ul.appendChild(li);
+  });
+}
+
+function finalizarDia() {
+  // Determinar quién tiene más faltasDia (del día actual)
+  let ganador = null;
+  let nombre = "";
+  let faltas1 = data.person1.faltasDia;
+  let faltas2 = data.person2.faltasDia;
+  if (faltas1 > faltas2) {
+    ganador = "person1";
+    nombre = data.person1.name;
+  } else if (faltas2 > faltas1) {
+    ganador = "person2";
+    nombre = data.person2.name;
+  } else {
+    document.getElementById("resultado-dia").textContent = "¡Empate! Nadie recibe castigo.";
+    return;
+  }
+  // Elegir castigo aleatorio
+  const castigo = CASTIGOS[Math.floor(Math.random()*CASTIGOS.length)];
+  document.getElementById("resultado-dia").textContent = 
+    `Hoy ${nombre} tuvo más infracciones (${Math.max(faltas1, faltas2)}). El castigo asignado es: "${castigo}"`;
+
+  // Resetear faltasDia para el siguiente día
+  data.person1.faltasDia = 0;
+  data.person2.faltasDia = 0;
+  saveData();
+}
+
+// Inicializar/timers al recargar
+updateDisplay(1);
+updateDisplay(2);
+if (data.person1.tiempoRestante > 0 && !data.person1.intervalId) startTimer(1);
+if (data.person2.tiempoRestante > 0 && !data.person2.intervalId) startTimer(2);
+</script>
+
+</body>
+</html>
